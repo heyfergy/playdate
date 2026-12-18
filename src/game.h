@@ -23,6 +23,12 @@
 #define RAMP_W 64.0f
 #define RAMP_H 24.0f
 #define POTHOLE_W 22.0f
+#define CAR_W 72.0f
+#define CAR_H 30.0f // roof height; jump higher than this to clear a car
+
+#define RIVAL_COUNT 3
+#define RACER_COUNT (RIVAL_COUNT + 1)
+#define MAX_CARS 16
 
 typedef enum {
 	CRANK_THROTTLE = 0, // crank is a twist-grip: one turn = 0..100% throttle
@@ -40,7 +46,7 @@ typedef enum {
 typedef struct {
 	ObjectType type;
 	float x;      // world position of the object's leading edge
-	int lane;     // potholes only; ramps span every lane
+	int lane;     // lane the object sits in
 	float len;    // ramp length / pothole width
 	float height; // ramp height
 	bool hit;     // pothole already hit / boost already collected this run
@@ -72,6 +78,42 @@ typedef struct {
 	int redlineFrames;
 } Player;
 
+// Another racer, driven by simple AI.
+typedef struct {
+	const char* name;
+	int sprite;        // first frame in images/rivals (0 Lambretta, 2 fifties Vespa)
+	float x;
+	float lane;
+	int targetLane;
+	float speed;
+	float topSpeed;
+	float accel;
+	int reaction;      // frames between looking ahead; slower riders react later
+	int thinkTimer;
+	float z, vz, pitch;
+	bool airborne, onRamp;
+	int crashTimer;
+	float lastPotholeX; // so one pothole is only hit once
+	int finishFrame;   // 0 until they cross the line
+} Rival;
+
+// A bad driver: slow car that wanders between lanes, signalling (sometimes) first.
+typedef struct {
+	float x;
+	float lane;
+	int targetLane;
+	int pendingLane;
+	float speed;
+	int signalTimer;   // >0: indicator flashing before the swerve
+	int nextSwerve;    // frames until the next lane change
+} Car;
+
+typedef struct {
+	const char* name;
+	int frames;        // finishing time
+	bool isPlayer;
+} Result;
+
 typedef struct {
 	PlaydateAPI* pd;
 	Player player;
@@ -85,6 +127,13 @@ typedef struct {
 	CrankMode crankMode;
 	bool crankDocked;
 	int boosts;     // boosts in stock (0..MAX_BOOSTS)
+	Rival rivals[RIVAL_COUNT];
+	Car cars[MAX_CARS];
+	Car carStart[MAX_CARS]; // cars as generated, restored on restart
+	int carCount;
+	int playerFinishFrame;
+	Result results[RACER_COUNT];
+	int resultCount;
 	char message[48];
 	int messageTimer;
 } Game;
@@ -102,6 +151,13 @@ void game_reset_race(Game* g);
 void game_update(Game* g, const Input* in);
 
 void track_generate(Game* g, unsigned int seed);
+const TrackObject* ramp_at(const Game* g, float x, int lane);
+
+void rivals_reset(Game* g);
+void rivals_update(Game* g);
+void cars_update(Game* g);
+int player_position(const Game* g);
+void build_results(Game* g);
 
 void render_init(Game* g);
 void render_game(Game* g);

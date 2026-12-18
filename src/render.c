@@ -13,6 +13,8 @@ static LCDPattern gray50 = {
 static LCDFont* font = NULL;
 
 static LCDBitmapTable* scooterTable = NULL;
+static LCDBitmapTable* rivalsTable = NULL;
+static LCDBitmapTable* carTable = NULL;
 static LCDBitmap* rampImg = NULL;
 static LCDBitmap* potholeImg = NULL;
 static LCDBitmap* roadImg = NULL;
@@ -49,6 +51,13 @@ void render_init(Game* g)
 	scooterTable = pd->graphics->loadBitmapTable("images/scooter", &err);
 	if (scooterTable == NULL)
 		pd->system->error("Couldn't load images/scooter: %s", err ? err : "unknown");
+
+	rivalsTable = pd->graphics->loadBitmapTable("images/rivals", &err);
+	if (rivalsTable == NULL)
+		pd->system->error("Couldn't load images/rivals: %s", err ? err : "unknown");
+	carTable = pd->graphics->loadBitmapTable("images/car", &err);
+	if (carTable == NULL)
+		pd->system->error("Couldn't load images/car: %s", err ? err : "unknown");
 
 	rampImg = load_image(pd, "images/ramp");
 	potholeImg = load_image(pd, "images/pothole");
@@ -199,6 +208,31 @@ static void draw_boost_pickup(Game* g, const TrackObject* o)
 #define SPRITE_GROUND_ROW 47 // row where the tyres touch the road
 #define SPRITE_REAR_AXLE_X 10
 
+// Draws a 48x48 scooter-and-rider frame centred on screenX with its tyres on groundY.
+static void draw_rider_bitmap(PlaydateAPI* pd, LCDBitmap* bmp, int screenX, int groundY, float pitch, bool wheelie)
+{
+	const int left = screenX - SPRITE_SIZE / 2;
+	if (fabsf(pitch) < 1.0f)
+	{
+		// Unrotated: draw pixel-perfect.
+		pd->graphics->drawBitmap(bmp, left, groundY - SPRITE_GROUND_ROW, kBitmapUnflipped);
+	}
+	else if (wheelie)
+	{
+		// Wheelie: pivot on the back tyre's contact patch. Playdate rotates clockwise.
+		const float cx = SPRITE_REAR_AXLE_X + 1.0f, cy = (float)SPRITE_GROUND_ROW;
+		pd->graphics->drawRotatedBitmap(bmp, left + (int)cx, groundY, -pitch,
+			cx / SPRITE_SIZE, cy / SPRITE_SIZE, 1.0f, 1.0f);
+	}
+	else
+	{
+		// In the air or crashing: rotate around the middle of the axle line.
+		const int dy = SPRITE_GROUND_ROW - SPRITE_AXLE_ROW;
+		pd->graphics->drawRotatedBitmap(bmp, screenX, groundY - dy, -pitch,
+			0.5f, (float)SPRITE_AXLE_ROW / SPRITE_SIZE, 1.0f, 1.0f);
+	}
+}
+
 static void draw_speed_lines(Game* g, int groundY)
 {
 	PlaydateAPI* pd = g->pd;
@@ -245,25 +279,55 @@ static void draw_scooter(Game* g)
 	if (p->boostTimer > 0)
 		draw_speed_lines(g, groundY);
 
-	const int left = PLAYER_SCREEN_X - SPRITE_SIZE / 2;
-	if (fabsf(pitch) < 1.0f)
+	draw_rider_bitmap(pd, bmp, PLAYER_SCREEN_X, groundY, pitch,
+		!p->airborne && !p->onRamp && p->crashTimer == 0 && pitch > 0.0f);
+}
+
+static void draw_rival(Game* g, const Rival* r)
+{
+	PlaydateAPI* pd = g->pd;
+	int sx = world_to_screen_x(g, r->x);
+	if (sx < -40 || sx > SCREEN_W + 40)
+		return;
+	if (r->crashTimer > 0 && (r->crashTimer / 3) % 2 == 0)
+		return;
+
+	float baseY = lane_base_y(r->lane);
+	if (r->z > 1.0f)
 	{
-		// Unrotated: draw pixel-perfect.
-		pd->graphics->drawBitmap(bmp, left, groundY - SPRITE_GROUND_ROW, kBitmapUnflipped);
+		int w = 34 - (int)(r->z * 0.3f);
+		if (w < 12) w = 12;
+		pd->graphics->fillEllipse(sx - w / 2, (int)baseY - 3, w, 6, 0.0f, 360.0f, GRAY50);
 	}
-	else if (!p->airborne && !p->onRamp && p->crashTimer == 0 && pitch > 0.0f)
+
+	int frame = r->sprite + ((r->speed > 0.1f) ? ((int)(r->x / 8.0f) & 1) : 0);
+	LCDBitmap* bmp = pd->graphics->getTableBitmap(rivalsTable, frame);
+	if (bmp == NULL)
+		return;
+	draw_rider_bitmap(pd, bmp, sx, (int)(baseY - r->z), r->pitch, false);
+}
+
+static void draw_car(Game* g, const Car* c)
+{
+	PlaydateAPI* pd = g->pd;
+	int sx = world_to_screen_x(g, c->x);
+	if (sx < -(int)CAR_W - 10 || sx > SCREEN_W + 10)
+		return;
+	int base = (int)lane_base_y(c->lane);
+	LCDBitmap* bmp = pd->graphics->getTableBitmap(carTable, (int)(c->x / 8.0f) & 1);
+	if (bmp == NULL)
+		return;
+	pd->graphics->drawBitmap(bmp, sx, base - 35, kBitmapUnflipped);
+
+	// Flashing indicator and an arrow showing which way it's about to swerve.
+	if (c->signalTimer > 1 && (g->raceFrames / 4) % 2 == 0)
 	{
-		// Wheelie: pivot on the back tyre's contact patch. Playdate rotates clockwise.
-		const float cx = SPRITE_REAR_AXLE_X + 1.0f, cy = (float)SPRITE_GROUND_ROW;
-		pd->graphics->drawRotatedBitmap(bmp, left + (int)cx, groundY, -pitch,
-			cx / SPRITE_SIZE, cy / SPRITE_SIZE, 1.0f, 1.0f);
-	}
-	else
-	{
-		// In the air or crashing: rotate around the middle of the axle line.
-		const int dy = SPRITE_GROUND_ROW - SPRITE_AXLE_ROW;
-		pd->graphics->drawRotatedBitmap(bmp, PLAYER_SCREEN_X, groundY - dy, -pitch,
-			0.5f, (float)SPRITE_AXLE_ROW / SPRITE_SIZE, 1.0f, 1.0f);
+		int ax = sx + 36, ay = base - 44;
+		pd->graphics->fillRect(sx + 66, base - 15, 5, 3, kColorBlack);
+		if (c->pendingLane < (int)(c->lane + 0.5f))
+			pd->graphics->fillTriangle(ax - 6, ay + 5, ax + 6, ay + 5, ax, ay - 2, kColorBlack);
+		else
+			pd->graphics->fillTriangle(ax - 6, ay - 2, ax + 6, ay - 2, ax, ay + 5, kColorBlack);
 	}
 }
 
@@ -327,16 +391,20 @@ static void draw_hud(Game* g)
 	int barX = 304, barW = 90;
 	pd->graphics->drawLine(barX, 11, barX + barW, 11, 1, kColorBlack);
 	pd->graphics->fillRect(barX + barW - 2, 6, 3, 10, kColorBlack);
+	for (int i = 0; i < RIVAL_COUNT; i++)
+	{
+		float rp = g->rivals[i].x / g->trackLength;
+		if (rp > 1.0f) rp = 1.0f;
+		pd->graphics->drawEllipse(barX + (int)(rp * barW) - 3, 8, 7, 7, 1, 0.0f, 360.0f, kColorBlack);
+	}
 	float prog = p->x / g->trackLength;
 	if (prog > 1.0f) prog = 1.0f;
 	pd->graphics->fillEllipse(barX + (int)(prog * barW) - 3, 8, 7, 7, 0.0f, 360.0f, kColorBlack);
 
-	// Crank mode label
-	static const char* modeLabels[CRANK_MODE_COUNT] = {
-		"Crank: throttle", "Crank: shift gears", "Crank: lean in air"
-	};
+	// Race position
 	pd->graphics->fillRect(0, 225, SCREEN_W, SCREEN_H - 225, kColorWhite);
-	draw_text(pd, modeLabels[g->crankMode], 4, 225);
+	pd->system->formatString(&s, "POS %d/%d", player_position(g), RACER_COUNT);
+	if (s) { draw_text(pd, s, 4, 225); pd->system->realloc(s, 0); s = NULL; }
 
 	// Boosts in stock
 	for (int i = 0; i < MAX_BOOSTS; i++)
@@ -378,17 +446,27 @@ static void draw_overlay(Game* g)
 
 	if (g->state == RACE_FINISHED)
 	{
-		char t[16], b[16];
-		char* s = NULL;
-		format_time(t, sizeof(t), g->raceFrames);
-		format_time(b, sizeof(b), g->bestFrames);
-		pd->graphics->fillRect(90, 40, 220, 80, kColorWhite);
-		pd->graphics->drawRect(90, 40, 220, 80, kColorBlack);
-		pd->graphics->drawRect(92, 42, 216, 76, kColorBlack);
-		draw_text_centered(pd, "FINISH!", 48);
-		pd->system->formatString(&s, "Time %s   Best %s", t, b);
-		if (s) { draw_text_centered(pd, s, 70); pd->system->realloc(s, 0); }
-		draw_text_centered(pd, "Press A to race again", 94);
+		static const char* places[RACER_COUNT] = { "1st", "2nd", "3rd", "4th" };
+		char t[16];
+		int boxX = 100, boxY = 32, boxW = 200, boxH = 24 + g->resultCount * 20 + 26;
+		pd->graphics->fillRect(boxX, boxY, boxW, boxH, kColorWhite);
+		pd->graphics->drawRect(boxX, boxY, boxW, boxH, kColorBlack);
+		pd->graphics->drawRect(boxX + 2, boxY + 2, boxW - 4, boxH - 4, kColorBlack);
+		draw_text_centered(pd, "RESULTS", boxY + 6);
+		for (int i = 0; i < g->resultCount; i++)
+		{
+			const Result* r = &g->results[i];
+			int y = boxY + 26 + i * 20;
+			if (r->isPlayer)
+				pd->graphics->fillRect(boxX + 6, y - 1, boxW - 12, 18, GRAY50);
+			if (r->isPlayer)
+				pd->graphics->fillRect(boxX + 8, y, boxW - 16, 16, kColorWhite);
+			format_time(t, sizeof(t), r->frames);
+			draw_text(pd, places[i], boxX + 12, y);
+			draw_text(pd, r->name, boxX + 52, y);
+			draw_text(pd, t, boxX + boxW - 70, y);
+		}
+		draw_text_centered(pd, "A: race again", boxY + boxH - 22);
 		return;
 	}
 
@@ -420,9 +498,15 @@ void render_game(Game* g)
 		{
 			const TrackObject* o = &g->objects[i];
 			if (o->type == OBJ_POTHOLE && o->lane == lane) draw_pothole(g, o);
-			else if (o->type == OBJ_RAMP) draw_ramp_lane(g, o, lane);
+			else if (o->type == OBJ_RAMP && o->lane == lane) draw_ramp_lane(g, o, lane);
 			else if (o->type == OBJ_BOOST && o->lane == lane) draw_boost_pickup(g, o);
 		}
+		for (int i = 0; i < g->carCount; i++)
+			if ((int)(g->cars[i].lane + 0.5f) == lane)
+				draw_car(g, &g->cars[i]);
+		for (int i = 0; i < RIVAL_COUNT; i++)
+			if ((int)(g->rivals[i].lane + 0.5f) == lane)
+				draw_rival(g, &g->rivals[i]);
 		if (lane == playerLane)
 			draw_scooter(g);
 	}

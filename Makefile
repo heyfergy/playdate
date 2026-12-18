@@ -16,7 +16,7 @@ endif
 VPATH += src
 
 # List C source files here
-SRC = src/main.c src/game.c src/track.c src/render.c
+SRC = src/main.c src/game.c src/track.c src/rivals.c src/render.c
 
 # List all user directories here
 UINCDIR = src

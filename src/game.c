@@ -60,6 +60,9 @@ void game_reset_race(Game* g)
 	g->raceFrames = 0;
 	g->messageTimer = 0;
 	g->boosts = 0;
+	g->playerFinishFrame = 0;
+	g->resultCount = 0;
+	rivals_reset(g);
 }
 
 void game_init(Game* g, PlaydateAPI* pd)
@@ -226,17 +229,6 @@ static void update_lane(Game* g, const Input* in)
 	else p->lane += (p->lane < target) ? LANE_CHANGE_RATE : -LANE_CHANGE_RATE;
 }
 
-static const TrackObject* ramp_at(const Game* g, float x)
-{
-	for (int i = 0; i < g->objectCount; i++)
-	{
-		const TrackObject* o = &g->objects[i];
-		if (o->type == OBJ_RAMP && x >= o->x && x < o->x + o->len)
-			return o;
-	}
-	return NULL;
-}
-
 static void land(Game* g)
 {
 	Player* p = &g->player;
@@ -281,11 +273,17 @@ static void update_wheelie(Game* g, const Input* in)
 static void update_air(Game* g, const Input* in)
 {
 	Player* p = &g->player;
-	const TrackObject* ramp = ramp_at(g, p->x);
+	const TrackObject* ramp = ramp_at(g, p->x, (int)(p->lane + 0.5f));
 
 	if (!p->airborne)
 	{
-		if (ramp)
+		if (ramp && !p->onRamp && p->x - ramp->x > p->speed + 4.0f)
+		{
+			// Swerved into the side of a ramp instead of riding up it.
+			start_crash(g);
+			set_message(g, "Hit the ramp!", 40);
+		}
+		else if (ramp)
 		{
 			p->onRamp = true;
 			p->z = (p->x - ramp->x) / ramp->len * ramp->height;
@@ -390,6 +388,72 @@ static void check_pickups(Game* g)
 	}
 }
 
+static void check_cars(Game* g)
+{
+	Player* p = &g->player;
+	if (p->z > CAR_H)
+		return; // jumped clean over
+
+	for (int i = 0; i < g->carCount; i++)
+	{
+		Car* c = &g->cars[i];
+		if (fabsf(p->lane - c->lane) > 0.6f)
+			continue;
+		if (p->x + 17.0f < c->x || p->x - 17.0f > c->x + CAR_W)
+			continue;
+
+		if (p->x < c->x + CAR_W * 0.5f)
+		{
+			// Ran into the back of it.
+			if (p->speed > c->speed + 1.5f || p->airborne)
+			{
+				start_crash(g);
+				set_message(g, "Bad driver!", 40);
+			}
+			else
+			{
+				p->x = c->x - 18.0f;
+				p->speed = fminf(p->speed, c->speed);
+			}
+		}
+		else
+		{
+			// It drove into us from behind (we were slow or stopped): it brakes.
+			c->x = p->x - 18.0f - CAR_W;
+			c->speed = fminf(c->speed, p->speed);
+		}
+		return;
+	}
+}
+
+// Riders in the same lane can't pass through each other: the one behind gets held up.
+static void check_rider_bumps(Game* g)
+{
+	Player* p = &g->player;
+	if (p->crashTimer > 0 || p->z > 10.0f)
+		return;
+
+	for (int i = 0; i < RIVAL_COUNT; i++)
+	{
+		Rival* r = &g->rivals[i];
+		if (r->crashTimer > 0 || r->z > 10.0f || fabsf(p->lane - r->lane) > 0.6f)
+			continue;
+		float dx = r->x - p->x;
+		if (fabsf(dx) >= 32.0f)
+			continue;
+		if (dx > 0.0f)
+		{
+			p->x = r->x - 32.0f;
+			if (p->speed > r->speed) { p->speed = r->speed * 0.95f; p->wobbleTimer = 8; }
+		}
+		else
+		{
+			r->x = p->x - 32.0f;
+			if (r->speed > p->speed) r->speed = p->speed * 0.95f;
+		}
+	}
+}
+
 static void update_crash(Game* g)
 {
 	Player* p = &g->player;
@@ -407,7 +471,7 @@ static void update_crash(Game* g)
 		float x = p->x;
 		reset_player(p, x, lane);
 		// Don't respawn in the middle of a ramp.
-		const TrackObject* ramp = ramp_at(g, x);
+		const TrackObject* ramp = ramp_at(g, x, lane);
 		if (ramp) p->x = ramp->x + ramp->len + 1.0f;
 	}
 }
@@ -422,8 +486,11 @@ void game_update(Game* g, const Input* in)
 
 	if (g->state == RACE_FINISHED)
 	{
+		g->raceFrames++;
 		p->speed *= 0.95f;
 		p->x += p->speed;
+		rivals_update(g);
+		cars_update(g);
 		if (in->pushed & kButtonA)
 			game_reset_race(g);
 		return;
@@ -444,6 +511,8 @@ void game_update(Game* g, const Input* in)
 	}
 
 	g->raceFrames++;
+	cars_update(g);
+	rivals_update(g);
 
 	if (p->crashTimer > 0)
 	{
@@ -461,6 +530,9 @@ void game_update(Game* g, const Input* in)
 			check_potholes(g);
 		if (p->crashTimer == 0)
 			check_pickups(g);
+		if (p->crashTimer == 0)
+			check_cars(g);
+		check_rider_bumps(g);
 		if (p->wobbleTimer > 0)
 			p->wobbleTimer--;
 	}
@@ -468,7 +540,9 @@ void game_update(Game* g, const Input* in)
 	if (p->x >= g->trackLength)
 	{
 		g->state = RACE_FINISHED;
+		g->playerFinishFrame = g->raceFrames;
 		if (g->bestFrames == 0 || g->raceFrames < g->bestFrames)
 			g->bestFrames = g->raceFrames;
+		build_results(g);
 	}
 }

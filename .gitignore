@@ -8,3 +8,4 @@ Source/pdex.*
 *.elf
 *.bin
 .DS_Store
+__pycache__/

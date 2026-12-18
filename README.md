@@ -4,8 +4,17 @@ A side-scrolling 1-bit racing game for Playdate, written in C. Ride vintage
 scooters through city streets and country roads, dodging potholes, bad drivers
 and other riders, hitting ramps, and upgrading your machine.
 
-## Status: step 1 prototype
+## Status: step 2, the full race
 
+- Race three rivals to the finish: Ace and Spike on Lambretta-style scooters, Dot on
+  a 1950s Vespa. They dodge hazards, take ramps, crash sometimes, and get held up if
+  you block their lane. Your position shows bottom-left; rivals are hollow dots on
+  the progress bar. A results table appears at the finish
+- Bad drivers: slow little hatchbacks that wander between lanes. Most flash an arrow
+  before they swerve, some don't. Hit one from behind at speed and you crash, unless
+  you jump clean over it off a ramp
+- Ramps cover two or three lanes, so there's always a way round. Swerve into the side
+  of one and you crash
 - Scooter on a 4-lane scrolling city street with a finish line and timer
 - Throttle, brake, lane changes, ramps with air control, potholes, crashes
 - Three crank experiments, switchable from the Playdate menu (Menu button > crank):
@@ -38,7 +47,8 @@ each one gives about 2 seconds above normal top speed.
 - `tools/scooter_art.py` draws the player's Vespa and café racer rider (upright and
   tucked) and the boost pickup. It needs only Python 3:
   `python3 tools/scooter_art.py --preview` (preview in `build/scooter-preview.png`).
-- `tools/make_sprites.py` draws everything else and needs Pillow.
+- `tools/rival_art.py` draws the rival scooters and riders (also pure Python).
+- `tools/make_sprites.py` draws everything else (cars, scenery, road) and needs Pillow.
 
 ## Building
 

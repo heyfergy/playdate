@@ -313,7 +313,70 @@ def road_tile():
     return img
 
 
+def car_frame(frame):
+    """A boxy little 70s hatchback: the bad drivers. Faces right, wheels on row 35."""
+    w, h = 72, 36
+    img, d = canvas(w, h)
+    # cabin and glass
+    d.polygon([(12, 17), (20, 4), (50, 4), (59, 17)], fill=WHITE, outline=BLACK)
+    d.polygon([(16, 16), (22, 7), (33, 7), (33, 16)], fill=BLACK)
+    d.polygon([(37, 7), (48, 7), (55, 16), (37, 16)], fill=BLACK)
+    d.line((24, 13, 28, 8), fill=WHITE)
+    # driver in a flat cap, eyes on anything but the road
+    d.ellipse((40, 8, 46, 14), fill=WHITE)
+    d.rectangle((39, 7, 46, 8), fill=WHITE)
+    d.point([(45, 10), (43, 12)], fill=BLACK)
+    d.rectangle((40, 14, 46, 16), fill=WHITE)
+    # lower body
+    d.rounded_rectangle((1, 16, 70, 30), radius=3, fill=WHITE, outline=BLACK)
+    d.rectangle((2, 21, 69, 22), fill=MARK)  # side stripe
+    dither(img, "checker")
+    d.line((35, 17, 35, 29), fill=BLACK)
+    d.line((37, 19, 39, 19), fill=BLACK)
+    d.ellipse((65, 17, 70, 22), fill=WHITE, outline=BLACK)  # headlight
+    d.rectangle((1, 17, 3, 20), fill=BLACK)  # tail light
+    d.rectangle((0, 25, 3, 28), fill=BLACK)  # bumpers
+    d.rectangle((68, 25, 71, 28), fill=BLACK)
+    # wheel arches and wheels
+    for cx in (14, 57):
+        d.pieslice((cx - 9, 21, cx + 9, 39), 180, 360, fill=BLACK)
+        d.ellipse((cx - 6, 23, cx + 6, 35), fill=BLACK)
+        d.ellipse((cx - 3, 26, cx + 3, 32), fill=WHITE)
+        d.point((cx, 29), fill=BLACK)
+        if frame == 0:
+            d.point([(cx - 2, 29), (cx + 2, 29)], fill=BLACK)
+        else:
+            d.point([(cx, 27), (cx, 31)], fill=BLACK)
+    # exhaust puff
+    d.point([(0, 31), (1, 30)], fill=BLACK)
+    return img
+
+
+def car_table():
+    frames = [car_frame(0), car_frame(1)]
+    sheet = Image.new("RGBA", (72 * len(frames), 36), CLEAR)
+    for i, f in enumerate(frames):
+        sheet.paste(f, (i * 72, 0))
+    return sheet
+
+
+def rivals_table():
+    """Rival scooters live in rival_art.py (pure Python, like scooter_art.py)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import rival_art
+    import scooter_art
+    rows = rival_art.table_rows()
+    img = Image.new("RGBA", (len(rows[0]), len(rows)), CLEAR)
+    px = img.load()
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            px[x, y] = scooter_art.pixel(ch, x, y)
+    return img
+
+
 SPRITES = {
+    "car-table-72-36.png": car_table,
+    "rivals-table-48-48.png": rivals_table,
     "scooter-table-48-48.png": scooter_table,
     "boost.png": boost,
     "ramp.png": ramp,

@@ -34,10 +34,16 @@ void track_generate(Game* g, unsigned int seed)
 		int roll = rng_range(0, 99);
 		if (roll < 30)
 		{
-			TrackObject ramp = { .type = OBJ_RAMP, .x = x, .lane = 0,
-				.len = RAMP_W, .height = RAMP_H }; // matches images/ramp.png
-			add_object(g, ramp);
-			x += ramp.len;
+			// Ramps cover two or three neighbouring lanes, so there's always a way round.
+			int width = rng_range(2, 3);
+			int first = rng_range(0, LANE_COUNT - width);
+			for (int l = first; l < first + width; l++)
+			{
+				TrackObject ramp = { .type = OBJ_RAMP, .x = x, .lane = l,
+					.len = RAMP_W, .height = RAMP_H }; // matches images/ramp.png
+				add_object(g, ramp);
+			}
+			x += RAMP_W;
 		}
 		else
 		{
@@ -71,4 +77,28 @@ void track_generate(Game* g, unsigned int seed)
 		TrackObject boost = { .type = OBJ_BOOST, .x = bx, .lane = rng_range(0, LANE_COUNT - 1), .len = BOOST_W };
 		add_object(g, boost);
 	}
+
+	// Bad drivers, spread along the track in random lanes.
+	g->carCount = 0;
+	for (float cx = 900.0f; cx < g->trackLength - 600.0f && g->carCount < MAX_CARS; cx += (float)rng_range(520, 900))
+	{
+		Car car = { 0 };
+		car.x = cx;
+		car.lane = (float)rng_range(0, LANE_COUNT - 1);
+		car.targetLane = car.pendingLane = (int)car.lane;
+		car.speed = 3.0f + (float)rng_range(0, 16) * 0.1f;
+		car.nextSwerve = rng_range(40, 160);
+		g->carStart[g->carCount++] = car;
+	}
+}
+
+const TrackObject* ramp_at(const Game* g, float x, int lane)
+{
+	for (int i = 0; i < g->objectCount; i++)
+	{
+		const TrackObject* o = &g->objects[i];
+		if (o->type == OBJ_RAMP && o->lane == lane && x >= o->x && x < o->x + o->len)
+			return o;
+	}
+	return NULL;
 }
