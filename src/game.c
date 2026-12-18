@@ -43,7 +43,10 @@ static void set_message(Game* g, const char* text, int frames)
 
 static void reset_player(Player* p, float x, int lane)
 {
+	// The twist-grip throttle follows the physical crank, so it survives a reset.
+	float throttle = p->throttle;
 	memset(p, 0, sizeof(*p));
+	p->throttle = throttle;
 	p->x = x;
 	p->lane = (float)lane;
 	p->targetLane = lane;

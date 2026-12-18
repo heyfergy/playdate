@@ -9,7 +9,11 @@ static const char* crankModeNames[CRANK_MODE_COUNT] = { "Throttle", "Gears", "Le
 static void crankMenuChanged(void* userdata)
 {
 	Game* g = (Game*)userdata;
-	g->crankMode = (CrankMode)g->pd->system->getMenuItemValue(crankMenuItem);
+	// The system can call this when the menu closes even if nothing changed.
+	CrankMode mode = (CrankMode)g->pd->system->getMenuItemValue(crankMenuItem);
+	if (mode == g->crankMode)
+		return;
+	g->crankMode = mode;
 	game_reset_race(g);
 }
 
