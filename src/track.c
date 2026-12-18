@@ -80,7 +80,7 @@ void track_generate(Game* g, unsigned int seed)
 
 	// Bad drivers, spread along the track in random lanes.
 	g->carCount = 0;
-	for (float cx = 900.0f; cx < g->trackLength - 600.0f && g->carCount < MAX_CARS; cx += (float)rng_range(520, 900))
+	for (float cx = 1500.0f; cx < g->trackLength - 900.0f && g->carCount < MAX_CARS; cx += (float)rng_range(1300, 1900))
 	{
 		Car car = { 0 };
 		car.x = cx;

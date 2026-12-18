@@ -32,17 +32,19 @@ static float clampf(float v, float lo, float hi)
 typedef struct {
 	const char* name;
 	int sprite;
+	RiderStyle style;
 	float topSpeed;
 	float accel;
-	int reaction;
+	int reaction;    // frames between look-aheads (higher = reacts later)
+	int weaveChance; // % chance per look-ahead of a random lane change
 	int lane;
 } RivalSpec;
 
-// Three rivals: a quick one who reacts late, a steady one, and a cautious one.
+// Player top speed is 9.5 (10.2 tucked, 13 boosting), so a clean run beats all of them.
 static const RivalSpec specs[RIVAL_COUNT] = {
-	{ "Ace",   0, 8.80f, 0.20f, 14, 0 },
-	{ "Dot",   2, 8.60f, 0.24f, 6,  1 },
-	{ "Spike", 4, 8.40f, 0.22f, 9,  3 },
+	{ "Ace",   0, STYLE_SHOWOFF, 8.6f, 0.24f, 16, 22, 0 },
+	{ "Dot",   2, STYLE_STEADY,  8.1f, 0.18f, 4,  0,  1 },
+	{ "Spike", 4, STYLE_BLOCKER, 7.8f, 0.20f, 8,  3,  3 },
 };
 
 void rivals_reset(Game* g)
@@ -57,6 +59,8 @@ void rivals_reset(Game* g)
 		r->topSpeed = specs[i].topSpeed;
 		r->accel = specs[i].accel;
 		r->reaction = specs[i].reaction;
+		r->style = specs[i].style;
+		r->weaveChance = specs[i].weaveChance;
 		r->lane = (float)specs[i].lane;
 		r->targetLane = specs[i].lane;
 		r->lastPotholeX = -1000.0f;
@@ -146,8 +150,28 @@ static void rival_think(Game* g, Rival* r)
 		return;
 	}
 
+	// Spike moves across to block you when you're close behind him.
+	if (r->style == STYLE_BLOCKER)
+	{
+		const Player* p = &g->player;
+		float behind = r->x - p->x;
+		int pl = (int)(p->lane + 0.5f);
+		if (behind > 10.0f && behind < 140.0f && pl != lane && p->crashTimer == 0)
+		{
+			int l = lane + (pl > lane ? 1 : -1);
+			if (!lane_blocked(g, l, x0, x1) && !lane_has_ramp_start(g, l, r->x - 70.0f, r->x + 40.0f)
+				&& !rider_in_lane(g, r, l, r->x - 34.0f, r->x + 40.0f))
+				r->targetLane = l;
+			return;
+		}
+	}
+
+	// Ace shows off with a wheelie on a clear stretch.
+	if (r->style == STYLE_SHOWOFF && r->wheelieTimer == 0 && rng_range(0, 99) < 6)
+		r->wheelieTimer = rng_range(25, 50);
+
 	// Now and then, change lanes just because.
-	if (rng_range(0, 99) < 4)
+	if (rng_range(0, 99) < r->weaveChance)
 	{
 		int l = lane + ((rng_next() & 1) ? 1 : -1);
 		if (l >= 0 && l < LANE_COUNT && !lane_blocked(g, l, x0, x1)
@@ -221,7 +245,7 @@ static void rival_update(Game* g, Rival* r)
 	// Speed: chase their top speed, with a little rubber-banding so the race stays close.
 	float top = r->topSpeed;
 	if (r->finishFrame == 0)
-		top += clampf((g->player.x - r->x) / 500.0f, -0.9f, 0.7f);
+		top += clampf((g->player.x - r->x) / 600.0f, -1.2f, 0.5f);
 	else
 		top = 3.0f; // cruise after the line
 	if (r->speed < top) r->speed += r->accel * (1.0f - r->speed / (top + 0.01f)) + 0.01f;
@@ -262,7 +286,16 @@ static void rival_update(Game* g, Rival* r)
 		else
 		{
 			r->z = 0.0f;
-			r->pitch = 0.0f;
+			if (r->wheelieTimer > 0)
+			{
+				r->wheelieTimer--;
+				r->pitch = fminf(r->pitch + 2.0f, 22.0f);
+				if (r->wheelieTimer == 0) r->pitch = 0.0f;
+			}
+			else
+			{
+				r->pitch = fmaxf(0.0f, r->pitch - 3.0f);
+			}
 		}
 	}
 	else

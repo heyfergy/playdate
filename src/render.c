@@ -304,7 +304,8 @@ static void draw_rival(Game* g, const Rival* r)
 	LCDBitmap* bmp = pd->graphics->getTableBitmap(rivalsTable, frame);
 	if (bmp == NULL)
 		return;
-	draw_rider_bitmap(pd, bmp, sx, (int)(baseY - r->z), r->pitch, false);
+	draw_rider_bitmap(pd, bmp, sx, (int)(baseY - r->z), r->pitch,
+		!r->airborne && !r->onRamp && r->crashTimer == 0 && r->pitch > 0.0f);
 }
 
 static void draw_car(Game* g, const Car* c)

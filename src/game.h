@@ -78,8 +78,17 @@ typedef struct {
 	int redlineFrames;
 } Player;
 
+typedef enum {
+	STYLE_SHOWOFF, // fast but reckless: weaves about, pulls wheelies, reacts late
+	STYLE_STEADY,  // picks a lane and holds it, sees trouble coming early
+	STYLE_BLOCKER  // slower, but moves across to block you when you're close behind
+} RiderStyle;
+
 // Another racer, driven by simple AI.
 typedef struct {
+	RiderStyle style;
+	int weaveChance;   // % chance per look-ahead of changing lane for no reason
+	int wheelieTimer;  // show-off wheelie in progress
 	const char* name;
 	int sprite;        // first frame in images/rivals (0 Lambretta, 2 fifties Vespa)
 	float x;
