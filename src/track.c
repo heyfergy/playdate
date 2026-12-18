@@ -35,7 +35,7 @@ void track_generate(Game* g, unsigned int seed)
 		if (roll < 30)
 		{
 			TrackObject ramp = { .type = OBJ_RAMP, .x = x, .lane = 0,
-				.len = (float)rng_range(50, 70), .height = (float)rng_range(16, 28) };
+				.len = RAMP_W, .height = RAMP_H }; // matches images/ramp.png
 			add_object(g, ramp);
 			x += ramp.len;
 		}
@@ -43,7 +43,7 @@ void track_generate(Game* g, unsigned int seed)
 		{
 			// One or two potholes, never blocking every lane.
 			int lane = rng_range(0, LANE_COUNT - 1);
-			TrackObject hole = { .type = OBJ_POTHOLE, .x = x, .lane = lane, .len = 18.0f };
+			TrackObject hole = { .type = OBJ_POTHOLE, .x = x, .lane = lane, .len = POTHOLE_W };
 			add_object(g, hole);
 			if (roll > 75)
 			{

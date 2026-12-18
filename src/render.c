@@ -7,25 +7,56 @@ static LCDPattern gray50 = {
 	0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55,
 	0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF
 };
-static LCDPattern gray75 = { // mostly white
-	0xFF, 0xDD, 0xFF, 0x77, 0xFF, 0xDD, 0xFF, 0x77,
-	0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF
-};
 
 #define GRAY50 ((LCDColor)(uintptr_t)gray50)
-#define GRAY75 ((LCDColor)(uintptr_t)gray75)
 
-static const float PI_F = 3.14159265f;
 static LCDFont* font = NULL;
+
+static LCDBitmapTable* scooterTable = NULL;
+static LCDBitmap* rampImg = NULL;
+static LCDBitmap* potholeImg = NULL;
+static LCDBitmap* roadImg = NULL;
+static LCDBitmap* lampImg = NULL;
+static LCDBitmap* cloudImg = NULL;
+#define BUILDING_TYPES 3
+static LCDBitmap* buildingImgs[BUILDING_TYPES];
+
+#define ROAD_TILE_Y 122 // screen y of the top of images/road.png
+#define ROAD_TILE_W 40
+#define SIDEWALK_Y ROAD_TILE_Y
+
+static LCDBitmap* load_image(PlaydateAPI* pd, const char* path)
+{
+	const char* err = NULL;
+	LCDBitmap* bmp = pd->graphics->loadBitmap(path, &err);
+	if (bmp == NULL)
+		pd->system->error("Couldn't load %s: %s", path, err ? err : "unknown");
+	return bmp;
+}
 
 void render_init(Game* g)
 {
+	PlaydateAPI* pd = g->pd;
 	const char* err = NULL;
-	font = g->pd->graphics->loadFont("/System/Fonts/Asheville-Sans-14-Bold.pft", &err);
+
+	font = pd->graphics->loadFont("/System/Fonts/Asheville-Sans-14-Bold.pft", &err);
 	if (font == NULL)
-		g->pd->system->error("Couldn't load font: %s", err ? err : "unknown");
+		pd->system->error("Couldn't load font: %s", err ? err : "unknown");
 	else
-		g->pd->graphics->setFont(font);
+		pd->graphics->setFont(font);
+
+	scooterTable = pd->graphics->loadBitmapTable("images/scooter", &err);
+	if (scooterTable == NULL)
+		pd->system->error("Couldn't load images/scooter: %s", err ? err : "unknown");
+
+	rampImg = load_image(pd, "images/ramp");
+	potholeImg = load_image(pd, "images/pothole");
+	roadImg = load_image(pd, "images/road");
+	lampImg = load_image(pd, "images/lamp");
+	cloudImg = load_image(pd, "images/cloud");
+	buildingImgs[0] = load_image(pd, "images/building-shop");
+	buildingImgs[1] = load_image(pd, "images/building-flats");
+	buildingImgs[2] = load_image(pd, "images/building-cafe");
 }
 
 static void draw_text(PlaydateAPI* pd, const char* s, int x, int y)
@@ -53,63 +84,60 @@ static int world_to_screen_x(const Game* g, float worldX)
 	return (int)(worldX - g->player.x) + PLAYER_SCREEN_X;
 }
 
+static int bitmap_height(PlaydateAPI* pd, LCDBitmap* bmp)
+{
+	int w = 0, h = 0;
+	pd->graphics->getBitmapData(bmp, &w, &h, NULL, NULL, NULL);
+	return h;
+}
+
+// Calls fn for every slot of a repeating, parallax-scrolled layer that is on screen.
+#define FOR_EACH_SLOT(scrollX, slotW, idx, screenX) \
+	for (int idx = (int)floorf((scrollX) / (slotW)) - 1, _end = idx + SCREEN_W / (slotW) + 3; idx < _end; idx++) \
+		for (int screenX = idx * (slotW) - (int)(scrollX), _once = 1; _once; _once = 0)
+
 // ---------------------------------------------------------------- background
 
 static void draw_city(Game* g)
 {
 	PlaydateAPI* pd = g->pd;
-	const int blockW = 36;
-	const int groundY = ROAD_TOP - 10;
-	float scroll = g->player.x * 0.35f;
-	int first = (int)floorf(scroll / blockW) - 1;
-	int offset = (int)(scroll - (float)(first * blockW));
+	float px = g->player.x;
 
-	for (int i = 0; i < SCREEN_W / blockW + 3; i++)
+	// Clouds drift slowly far away
+	FOR_EACH_SLOT(px * 0.1f, 120, i, x)
 	{
-		int idx = first + i;
-		unsigned int h = hash_u32(idx);
-		int height = 30 + (int)(h % 60);
-		int w = blockW - (int)((h >> 8) % 6);
-		int x = i * blockW - offset;
-		int top = groundY - height;
-
-		pd->graphics->fillRect(x, top, w, height, GRAY50);
-		pd->graphics->drawRect(x, top, w, height, kColorBlack);
-
-		// windows
-		for (int wy = top + 5; wy < groundY - 8; wy += 10)
-			for (int wx = x + 5; wx < x + w - 6; wx += 9)
-				if (hash_u32(idx * 97 + wx * 7 + wy) % 3 != 0)
-					pd->graphics->fillRect(wx, wy, 4, 5, kColorWhite);
+		unsigned int h = hash_u32(i + 1000);
+		if (h % 2 == 0)
+			pd->graphics->drawBitmap(cloudImg, x + (int)(h % 60), 28 + (int)((h >> 4) % 26), kBitmapUnflipped);
 	}
 
-	// sidewalk
-	pd->graphics->fillRect(0, groundY, SCREEN_W, ROAD_TOP - groundY, kColorWhite);
-	pd->graphics->drawLine(0, groundY, SCREEN_W, groundY, 1, kColorBlack);
-	int slab = (int)fmodf(g->player.x, 24.0f);
-	for (int x = -slab; x < SCREEN_W; x += 24)
-		pd->graphics->drawLine(x, groundY, x - 6, ROAD_TOP, 1, kColorBlack);
+	// Buildings at mid distance
+	FOR_EACH_SLOT(px * 0.5f, 64, i, x)
+	{
+		unsigned int h = hash_u32(i);
+		LCDBitmap* b = buildingImgs[h % BUILDING_TYPES];
+		int bh = bitmap_height(pd, b);
+		pd->graphics->drawBitmap(b, x + (int)((h >> 8) % 4), SIDEWALK_Y - bh + 1, kBitmapUnflipped);
+	}
 }
 
 static void draw_road(Game* g)
 {
 	PlaydateAPI* pd = g->pd;
+	float px = g->player.x;
 
-	pd->graphics->fillRect(0, ROAD_TOP, SCREEN_W, ROAD_BOTTOM - ROAD_TOP, GRAY75);
-	pd->graphics->drawLine(0, ROAD_TOP, SCREEN_W, ROAD_TOP, 3, kColorBlack);
-	pd->graphics->drawLine(0, ROAD_BOTTOM, SCREEN_W, ROAD_BOTTOM, 3, kColorBlack);
-
-	// dashed lane dividers
-	int dash = (int)fmodf(g->player.x, 40.0f);
-	for (int l = 0; l < LANE_COUNT - 1; l++)
+	FOR_EACH_SLOT(px, ROAD_TILE_W, i, x)
 	{
-		int y = (int)lane_base_y((float)l) + LANE_SPACING / 2;
-		for (int x = -dash; x < SCREEN_W; x += 40)
-			pd->graphics->fillRect(x, y, 20, 2, kColorWhite);
+		(void)i;
+		pd->graphics->drawBitmap(roadImg, x, ROAD_TILE_Y, kBitmapUnflipped);
 	}
 
-	// verge below the road (kept white so the status line is readable)
-	pd->graphics->fillRect(0, ROAD_BOTTOM + 2, SCREEN_W, SCREEN_H - ROAD_BOTTOM - 2, kColorWhite);
+	// Street lamps on the sidewalk, moving with the road
+	FOR_EACH_SLOT(px, 160, i, x)
+	{
+		(void)i;
+		pd->graphics->drawBitmap(lampImg, x + PLAYER_SCREEN_X, SIDEWALK_Y + 10 - 52, kBitmapUnflipped);
+	}
 
 	// start and finish lines (checkered)
 	float lines[2] = { 0.0f, g->trackLength };
@@ -118,7 +146,7 @@ static void draw_road(Game* g)
 		int sx = world_to_screen_x(g, lines[k]);
 		if (sx < -20 || sx > SCREEN_W + 20)
 			continue;
-		for (int y = ROAD_TOP + 2, row = 0; y < ROAD_BOTTOM; y += 6, row++)
+		for (int y = ROAD_TOP + 1, row = 0; y < ROAD_BOTTOM; y += 6, row++)
 		{
 			pd->graphics->fillRect(sx + ((row & 1) ? 6 : 0), y, 6, 6, kColorBlack);
 			pd->graphics->fillRect(sx + ((row & 1) ? 0 : 6), y, 6, 6, kColorWhite);
@@ -134,8 +162,7 @@ static void draw_pothole(Game* g, const TrackObject* o)
 	if (sx < -40 || sx > SCREEN_W + 40)
 		return;
 	int y = (int)lane_base_y((float)o->lane);
-	g->pd->graphics->fillEllipse(sx, y - 4, (int)o->len, 8, 0.0f, 360.0f, kColorBlack);
-	g->pd->graphics->drawEllipse(sx - 2, y - 6, (int)o->len + 4, 12, 1, 0.0f, 360.0f, GRAY50);
+	g->pd->graphics->drawBitmap(potholeImg, sx - 1, y - 6, kBitmapUnflipped);
 }
 
 static void draw_ramp_lane(Game* g, const TrackObject* o, int lane)
@@ -144,39 +171,10 @@ static void draw_ramp_lane(Game* g, const TrackObject* o, int lane)
 	if (sx < -100 || sx > SCREEN_W + 20)
 		return;
 	int base = (int)lane_base_y((float)lane);
-	int len = (int)o->len;
-	int h = (int)o->height;
-	int pts[] = { sx, base, sx + len, base - h, sx + len, base };
-	g->pd->graphics->fillPolygon(3, pts, GRAY50, kPolygonFillNonZero);
-	g->pd->graphics->drawLine(sx, base, sx + len, base - h, 2, kColorBlack);
-	g->pd->graphics->drawLine(sx + len, base - h, sx + len, base, 2, kColorBlack);
+	g->pd->graphics->drawBitmap(rampImg, sx, base - (int)RAMP_H + 1, kBitmapUnflipped);
 }
 
 // ---------------------------------------------------------------- scooter
-
-typedef struct { float x, y, c, s; } Xform;
-
-static void xf_point(const Xform* t, float lx, float ly, int* outX, int* outY)
-{
-	// local coordinates: x forward, y up. Screen y grows downward.
-	*outX = (int)(t->x + lx * t->c - ly * t->s);
-	*outY = (int)(t->y - (lx * t->s + ly * t->c));
-}
-
-static void xf_line(PlaydateAPI* pd, const Xform* t, float x1, float y1, float x2, float y2, int w)
-{
-	int ax, ay, bx, by;
-	xf_point(t, x1, y1, &ax, &ay);
-	xf_point(t, x2, y2, &bx, &by);
-	pd->graphics->drawLine(ax, ay, bx, by, w, kColorBlack);
-}
-
-static void xf_circle(PlaydateAPI* pd, const Xform* t, float cx, float cy, int r, LCDColor color)
-{
-	int x, y;
-	xf_point(t, cx, cy, &x, &y);
-	pd->graphics->fillEllipse(x - r, y - r, r * 2, r * 2, 0.0f, 360.0f, color);
-}
 
 static void draw_scooter(Game* g)
 {
@@ -201,35 +199,22 @@ static void draw_scooter(Game* g)
 	if (p->wobbleTimer > 0)
 		pitch += sinf((float)p->wobbleTimer * 1.3f) * 6.0f;
 
-	float rad = pitch * PI_F / 180.0f;
-	Xform t = { (float)PLAYER_SCREEN_X, baseY - p->z, cosf(rad), sinf(rad) };
+	int frame = (p->speed > 0.1f) ? ((int)(p->x / 8.0f) & 1) : 0;
+	LCDBitmap* bmp = pd->graphics->getTableBitmap(scooterTable, frame);
+	if (bmp == NULL)
+		return;
 
-	// Body: rounded rear cowl in the vintage scooter style
-	float cowl[][2] = { {-21, 8}, {-20, 14}, {-15, 18}, {-3, 18}, {0, 12}, {-2, 7}, {-14, 5} };
-	int n = (int)(sizeof(cowl) / sizeof(cowl[0]));
-	int pts[2 * 7];
-	for (int i = 0; i < n; i++)
-		xf_point(&t, cowl[i][0], cowl[i][1], &pts[i * 2], &pts[i * 2 + 1]);
-	pd->graphics->fillPolygon(n, pts, kColorBlack, kPolygonFillNonZero);
-
-	xf_line(pd, &t, -2, 7, 9, 7, 3);    // floorboard
-	xf_line(pd, &t, 9, 7, 12, 23, 4);   // leg shield / steering column
-	xf_line(pd, &t, 12, 4, 15, 9, 2);   // front fork
-	xf_line(pd, &t, 10, 24, 16, 25, 2); // handlebar
-	xf_circle(pd, &t, 16, 22, 2, kColorBlack); // headlamp
-
-	// Rider
-	xf_line(pd, &t, -7, 19, -2, 31, 4);  // torso
-	xf_circle(pd, &t, 0, 36, 4, kColorBlack); // helmet
-	xf_line(pd, &t, -2, 30, 12, 25, 2);  // arm
-	xf_line(pd, &t, -5, 19, 4, 15, 3);   // thigh
-	xf_line(pd, &t, 4, 15, 5, 8, 3);     // shin
-
-	// Wheels (small, like the real thing)
-	xf_circle(pd, &t, -13, 5, 5, kColorBlack);
-	xf_circle(pd, &t, -13, 5, 2, kColorWhite);
-	xf_circle(pd, &t, 14, 5, 5, kColorBlack);
-	xf_circle(pd, &t, 14, 5, 2, kColorWhite);
+	int groundY = (int)(baseY - p->z);
+	if (fabsf(pitch) < 1.0f)
+	{
+		// Unrotated: draw pixel-perfect. Sprite is 48x48, wheels touch row 47.
+		pd->graphics->drawBitmap(bmp, PLAYER_SCREEN_X - 24, groundY - 47, kBitmapUnflipped);
+	}
+	else
+	{
+		// Rotate around the axle line (row 41 of 48). Playdate rotates clockwise.
+		pd->graphics->drawRotatedBitmap(bmp, PLAYER_SCREEN_X, groundY - 6, -pitch, 0.5f, 41.0f / 48.0f, 1.0f, 1.0f);
+	}
 }
 
 // ---------------------------------------------------------------- HUD
@@ -295,17 +280,18 @@ static void draw_hud(Game* g)
 	static const char* modeLabels[CRANK_MODE_COUNT] = {
 		"Crank: wind to rev", "Crank: shift gears", "Crank: lean in air"
 	};
-	draw_text(pd, modeLabels[g->crankMode], 4, 222);
+	pd->graphics->fillRect(0, 225, SCREEN_W, SCREEN_H - 225, kColorWhite);
+	draw_text(pd, modeLabels[g->crankMode], 4, 225);
 
 	if (g->crankDocked && g->state != RACE_FINISHED)
 	{
 		const char* hint = (g->crankMode == CRANK_GEARS) ? "Docked: auto gears" : "Docked: hold A";
 		int w = pd->graphics->getTextWidth(font, hint, strlen(hint), kASCIIEncoding, 0);
-		draw_text(pd, hint, SCREEN_W - w - 4, 222);
+		draw_text(pd, hint, SCREEN_W - w - 4, 225);
 	}
 	else if (g->crankMode == CRANK_GEARS && p->redlineFrames > 8 && p->gear < 4)
 	{
-		draw_text(pd, "SHIFT UP!", SCREEN_W - 90, 222);
+		draw_text(pd, "SHIFT UP!", SCREEN_W - 90, 225);
 	}
 }
 

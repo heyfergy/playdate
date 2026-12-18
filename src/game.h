@@ -17,6 +17,11 @@
 #define PLAYER_SCREEN_X 90
 #define MAX_TRACK_OBJECTS 64
 
+// Sprite sizes the physics relies on (see tools/make_sprites.py)
+#define RAMP_W 64.0f
+#define RAMP_H 24.0f
+#define POTHOLE_W 22.0f
+
 typedef enum {
 	CRANK_THROTTLE = 0, // wind the crank forward to rev the engine
 	CRANK_GEARS,        // A is throttle, crank forward/back shifts up/down
