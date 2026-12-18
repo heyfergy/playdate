@@ -1,0 +1,10 @@
+build/
+*.pdx/
+*.pdx
+Source/pdex.*
+*.dylib
+*.so
+*.dll
+*.elf
+*.bin
+.DS_Store
