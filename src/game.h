@@ -24,7 +24,7 @@
 #define RAMP_H 24.0f
 #define POTHOLE_W 22.0f
 #define CAR_W 58.0f
-define CAR_H 30.0f // roof height; jump higher than this to clear a car
+#define CAR_H 30.0f // roof height; jump higher than this to clear a car
 
 #define RIVAL_COUNT 3
 #define RACER_COUNT (RIVAL_COUNT + 1)
