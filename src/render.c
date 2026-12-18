@@ -323,8 +323,8 @@ static void draw_car(Game* g, const Car* c)
 	// Flashing indicator and an arrow showing which way it's about to swerve.
 	if (c->signalTimer > 1 && (g->raceFrames / 4) % 2 == 0)
 	{
-		int ax = sx + 36, ay = base - 44;
-		pd->graphics->fillRect(sx + 66, base - 15, 5, 3, kColorBlack);
+		int ax = sx + (int)CAR_W / 2, ay = base - 44;
+		pd->graphics->fillRect(sx + (int)CAR_W - 6, base - 15, 5, 3, kColorBlack);
 		if (c->pendingLane < (int)(c->lane + 0.5f))
 			pd->graphics->fillTriangle(ax - 6, ay + 5, ax + 6, ay + 5, ax, ay - 2, kColorBlack);
 		else

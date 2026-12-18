@@ -313,50 +313,74 @@ def road_tile():
     return img
 
 
+CAR_W = 58  # keep in sync with CAR_W in src/game.h
+
+
 def car_frame(frame):
-    """A boxy little 70s hatchback: the bad drivers. Faces right, wheels on row 35."""
-    w, h = 72, 36
+    """A tiny round 1950s/60s Italian city car: the bad drivers. Faces right, wheels on row 35."""
+    w, h = CAR_W, 36
     img, d = canvas(w, h)
-    # cabin and glass
-    d.polygon([(12, 17), (20, 4), (50, 4), (59, 17)], fill=WHITE, outline=BLACK)
-    d.polygon([(16, 16), (22, 7), (33, 7), (33, 16)], fill=BLACK)
-    d.polygon([(37, 7), (48, 7), (55, 16), (37, 16)], fill=BLACK)
-    d.line((24, 13, 28, 8), fill=WHITE)
-    # driver in a flat cap, eyes on anything but the road
-    d.ellipse((40, 8, 46, 14), fill=WHITE)
-    d.rectangle((39, 7, 46, 8), fill=WHITE)
-    d.point([(45, 10), (43, 12)], fill=BLACK)
-    d.rectangle((40, 14, 46, 16), fill=WHITE)
-    # lower body
-    d.rounded_rectangle((1, 16, 70, 30), radius=3, fill=WHITE, outline=BLACK)
-    d.rectangle((2, 21, 69, 22), fill=MARK)  # side stripe
+    # rounded body: one big curve, flat underneath
+    body = Image.new("RGBA", (w, h), CLEAR)
+    bd = ImageDraw.Draw(body)
+    bd.ellipse((0, 9, w - 1, 52), fill=BLACK)
+    bd.ellipse((1, 10, w - 2, 51), fill=WHITE)
+    # bubble cabin on top
+    bd.ellipse((11, 0, 45, 30), fill=BLACK)
+    bd.ellipse((12, 1, 44, 29), fill=WHITE)
+    bd.rectangle((0, 32, w - 1, h - 1), fill=CLEAR)
+    img.alpha_composite(body)
+    d.line((1, 31, w - 2, 31), fill=BLACK)
+    # roll-back canvas sunroof
+    d.rectangle((19, 1, 36, 3), fill=MARK)
     dither(img, "checker")
-    d.line((35, 17, 35, 29), fill=BLACK)
-    d.line((37, 19, 39, 19), fill=BLACK)
-    d.ellipse((65, 17, 70, 22), fill=WHITE, outline=BLACK)  # headlight
-    d.rectangle((1, 17, 3, 20), fill=BLACK)  # tail light
-    d.rectangle((0, 25, 3, 28), fill=BLACK)  # bumpers
-    d.rectangle((68, 25, 71, 28), fill=BLACK)
-    # wheel arches and wheels
-    for cx in (14, 57):
-        d.pieslice((cx - 9, 21, cx + 9, 39), 180, 360, fill=BLACK)
-        d.ellipse((cx - 6, 23, cx + 6, 35), fill=BLACK)
-        d.ellipse((cx - 3, 26, cx + 3, 32), fill=WHITE)
-        d.point((cx, 29), fill=BLACK)
+    # windows: front quarter, door window, rear window
+    win = Image.new("RGBA", (w, h), CLEAR)
+    wd = ImageDraw.Draw(win)
+    wd.ellipse((14, 4, 42, 30), fill=BLACK)
+    wd.rectangle((0, 15, w - 1, h - 1), fill=CLEAR)
+    img.alpha_composite(win)
+    d.line((22, 5, 22, 14), fill=WHITE)   # B pillar
+    d.line((34, 4, 35, 14), fill=WHITE)   # A pillar
+    d.line((25, 12, 28, 7), fill=WHITE)   # glint
+    # driver in a flat cap, chatting instead of watching the road
+    d.ellipse((27, 7, 32, 13), fill=WHITE)
+    d.rectangle((26, 6, 32, 7), fill=WHITE)
+    d.point([(31, 9), (30, 11)], fill=BLACK)
+    # beltline chrome strip, door seam with a front-hinged edge, handle
+    d.line((5, 16, w - 6, 16), fill=BLACK)
+    d.line((22, 15, 22, 28), fill=BLACK)
+    d.line((34, 15, 35, 27), fill=BLACK)
+    d.line((24, 18, 26, 18), fill=BLACK)
+    # round headlight on the nose with a chrome eyebrow, tail light at the back
+    d.ellipse((w - 7, 17, w - 2, 22), fill=WHITE, outline=BLACK)
+    d.point((w - 4, 19), fill=BLACK)
+    d.rectangle((1, 18, 2, 21), fill=BLACK)
+    # engine-cover louvres on the rear
+    for y in (20, 22, 24):
+        d.line((3, y, 7, y), fill=BLACK)
+    # slim chrome bumpers
+    d.line((0, 27, 3, 27), fill=BLACK)
+    d.line((w - 4, 27, w - 1, 27), fill=BLACK)
+    # little wheels under round arches, with hubcaps
+    for cx in (12, w - 13):
+        d.pieslice((cx - 8, 22, cx + 8, 38), 180, 360, fill=BLACK)
+        d.ellipse((cx - 5, 25, cx + 5, 35), fill=BLACK)
+        d.ellipse((cx - 3, 27, cx + 3, 33), fill=WHITE)
+        d.point((cx, 30), fill=BLACK)
         if frame == 0:
-            d.point([(cx - 2, 29), (cx + 2, 29)], fill=BLACK)
+            d.point([(cx - 2, 30), (cx + 2, 30)], fill=BLACK)
         else:
-            d.point([(cx, 27), (cx, 31)], fill=BLACK)
-    # exhaust puff
-    d.point([(0, 31), (1, 30)], fill=BLACK)
+            d.point([(cx, 28), (cx, 32)], fill=BLACK)
+    d.point([(0, 31), (0, 30)], fill=BLACK)  # exhaust puff
     return img
 
 
 def car_table():
     frames = [car_frame(0), car_frame(1)]
-    sheet = Image.new("RGBA", (72 * len(frames), 36), CLEAR)
+    sheet = Image.new("RGBA", (CAR_W * len(frames), 36), CLEAR)
     for i, f in enumerate(frames):
-        sheet.paste(f, (i * 72, 0))
+        sheet.paste(f, (i * CAR_W, 0))
     return sheet
 
 
@@ -375,7 +399,7 @@ def rivals_table():
 
 
 SPRITES = {
-    "car-table-72-36.png": car_table,
+    "car-table-58-36.png": car_table,
     "rivals-table-48-48.png": rivals_table,
     "scooter-table-48-48.png": scooter_table,
     "boost.png": boost,

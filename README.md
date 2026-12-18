@@ -48,7 +48,7 @@ each one gives about 2 seconds above normal top speed.
   tucked) and the boost pickup. It needs only Python 3:
   `python3 tools/scooter_art.py --preview` (preview in `build/scooter-preview.png`).
 - `tools/rival_art.py` draws the rival scooters and riders (also pure Python).
-- `tools/make_sprites.py` draws everything else (cars, scenery, road) and needs Pillow.
+- `tools/make_sprites.py` draws everything else (the little Italian cars, scenery, road) and needs Pillow.
 
 ## Building
 
