@@ -55,4 +55,20 @@ void track_generate(Game* g, unsigned int seed)
 		}
 		x += (float)rng_range(280, 520);
 	}
+
+	// Boost pickups, every 900-1400px in a random lane, kept clear of ramps.
+	for (float bx = 1100.0f; bx < g->trackLength - 600.0f; bx += (float)rng_range(900, 1400))
+	{
+		bool clear = true;
+		for (int i = 0; i < g->objectCount; i++)
+		{
+			const TrackObject* o = &g->objects[i];
+			if (o->type == OBJ_RAMP && bx + BOOST_W > o->x - 40.0f && bx < o->x + o->len + 120.0f)
+				clear = false;
+		}
+		if (!clear)
+			bx += 200.0f; // past the ramp and its landing
+		TrackObject boost = { .type = OBJ_BOOST, .x = bx, .lane = rng_range(0, LANE_COUNT - 1), .len = BOOST_W };
+		add_object(g, boost);
+	}
 }

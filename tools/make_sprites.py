@@ -67,111 +67,31 @@ def stamp(img, x0, y0, rows):
 
 # --------------------------------------------------------------- scooter
 
-def wheel(d, cx, cy, frame):
-    d.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=BLACK)
-    d.ellipse((cx - 3, cy - 3, cx + 3, cy + 3), fill=WHITE)
-    d.point((cx, cy), fill=BLACK)
-    # hub bolts rotate between frames
-    if frame == 0:
-        d.point([(cx - 2, cy), (cx + 2, cy)], fill=BLACK)
-    else:
-        d.point([(cx, cy - 2), (cx, cy + 2)], fill=BLACK)
+def scooter_table():
+    """The Vespa and rider live in scooter_art.py, which also runs without Pillow."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import scooter_art
 
-
-def scooter_frame(frame):
-    img, d = canvas(48, 48)
-    rear = (10, 41)
-    front = (37, 41)
-
-    # Exhaust under the engine side
-    d.rectangle((13, 43, 24, 45), fill=BLACK)
-    d.line((14, 44, 22, 44), fill=WHITE)
-
-    # Rear wheel, then the bulbous side cowl over its top half
-    wheel(d, *rear, frame)
-    cowl, cd = canvas(48, 48)
-    cd.ellipse((1, 22, 28, 46), fill=BLACK)
-    cd.ellipse((2, 23, 27, 45), fill=WHITE)
-    # flat bottom edge of the cowl
-    cd.rectangle((0, 38, 47, 47), fill=CLEAR)
-    cd.line((3, 37, 26, 37), fill=BLACK)
-    # chrome trim strip and vent
-    cd.line((6, 30, 22, 30), fill=BLACK)
-    for i in range(3):
-        cd.line((8 + i * 3, 32, 9 + i * 3, 34), fill=BLACK)
-    img.alpha_composite(cowl)
-
-    # Seat
-    d.rounded_rectangle((7, 19, 22, 23), radius=2, fill=BLACK)
-    d.line((9, 20, 20, 20), fill=WHITE)
-    # Tail light
-    d.rectangle((1, 28, 2, 30), fill=BLACK)
-
-    # Floorboard with rubber strips
-    d.rectangle((24, 39, 33, 41), fill=BLACK)
-    d.point([(26, 40), (29, 40), (32, 40)], fill=WHITE)
-
-    # Front wheel and fender
-    wheel(d, *front, frame)
-    d.arc((29, 32, 45, 48), 190, 350, fill=BLACK, width=2)
-
-    # Leg shield: curved panel from floor up to the headset
-    shield = [(31, 41), (32, 32), (34, 23), (36, 19), (38, 20), (37, 26), (36, 34), (35, 41)]
-    d.polygon(shield, fill=WHITE, outline=BLACK)
-    d.line((34, 38, 36, 24), fill=BLACK)
-
-    # Headset, handlebar, headlamp and a mod mirror
-    d.rectangle((32, 15, 40, 19), fill=WHITE, outline=BLACK)
-    d.line((29, 15, 41, 15), fill=BLACK)
-    d.line((29, 16, 31, 16), fill=BLACK)
-    d.ellipse((38, 14, 43, 19), fill=WHITE, outline=BLACK)
-    d.point((41, 16), fill=BLACK)
-    d.line((34, 14, 33, 7), fill=BLACK)
-    d.ellipse((30, 3, 35, 8), fill=WHITE, outline=BLACK)
-
-    # ---- Rider (mod in a parka)
-    # leg: thigh to knee, shin to the floorboard, boot
-    d.line((15, 20, 27, 21), fill=BLACK, width=4)
-    d.line((27, 21, 29, 37), fill=BLACK, width=4)
-    d.rectangle((27, 36, 32, 38), fill=BLACK)
-    d.point((31, 36), fill=WHITE)
-
-    # parka torso, dithered, with a target roundel on the back
-    torso = [(11, 21), (20, 21), (26, 12), (25, 8), (19, 6), (13, 10)]
-    d.polygon(torso, fill=MARK)
-    d.line(torso + [torso[0]], fill=BLACK)
-    d.ellipse((12, 11, 19, 18), fill=BLACK)
-    d.ellipse((13, 12, 18, 17), fill=WHITE)
-    d.ellipse((14, 13, 17, 16), fill=BLACK)
-    d.point([(15, 14), (16, 15)], fill=WHITE)
-
-    # arm out to the handlebar
-    d.line((23, 9, 30, 15), fill=BLACK, width=3)
-    d.point([(24, 9), (26, 11)], fill=WHITE)
-
-    # helmet, goggles and face
-    stamp(img, 19, 0, [
-        "..######..",
-        ".#oooooo#.",
-        "#oooooooo#",
-        "#ooo######",
-        "#ooo#o##o#",
-        "#ooo######",
-        "#oooo#ooo#",
-        ".#ooo#oo#.",
-        "..###ooo#.",
-        ".....###..",
-    ])
-    dither(img, "checker")
+    rows = scooter_art.table_rows()
+    img = Image.new("RGBA", (len(rows[0]), len(rows)), CLEAR)
+    px = img.load()
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            px[x, y] = scooter_art.pixel(ch, x, y)
     return img
 
 
-def scooter_table():
-    frames = [scooter_frame(0), scooter_frame(1)]
-    sheet = Image.new("RGBA", (48 * len(frames), 48), CLEAR)
-    for i, f in enumerate(frames):
-        sheet.paste(f, (i * 48, 0))
-    return sheet
+def boost():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import scooter_art
+
+    rows = scooter_art.boost_rows()
+    img = Image.new("RGBA", (16, 16), CLEAR)
+    px = img.load()
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            px[x, y] = scooter_art.pixel(ch, x, y)
+    return img
 
 
 # --------------------------------------------------------------- track objects
@@ -395,6 +315,7 @@ def road_tile():
 
 SPRITES = {
     "scooter-table-48-48.png": scooter_table,
+    "boost.png": boost,
     "ramp.png": ramp,
     "pothole.png": pothole,
     "building-shop.png": building_shop,

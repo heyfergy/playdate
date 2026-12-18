@@ -19,13 +19,26 @@ and other riders, hitting ramps, and upgrading your machine.
 | Input | Action |
 | --- | --- |
 | Up / Down | Change lane |
-| A | Throttle (Gears and Lean modes) |
+| Left (on the road) | Wheelie: hold to lift the front wheel, feather it. Past ~45 degrees you loop out |
+| A | Tuck down low (less drag); press with a boost in stock to fire it. In Gears and Lean modes A is the throttle and Right tucks/boosts |
+| Right (crank docked, Throttle mode) | Full throttle |
 | B | Brake |
 | Left / Right (in the air) | Tilt nose up / down (Throttle and Gears modes) |
 | Crank | Depends on the crank mode |
 
 Land roughly level for a speed boost. Land too nose-up or nose-down and you crash.
-Hit a pothole too fast and you crash too.
+Hit a pothole too fast and you crash, unless you are in a wheelie: then only the back
+wheel drops in and you just lose a little speed.
+
+Boost pickups (lightning-bolt badges) float above the lanes. You can hold up to 3;
+each one gives about 2 seconds above normal top speed.
+
+## Sprites
+
+- `tools/scooter_art.py` draws the player's Vespa and café racer rider (upright and
+  tucked) and the boost pickup. It needs only Python 3:
+  `python3 tools/scooter_art.py --preview` (preview in `build/scooter-preview.png`).
+- `tools/make_sprites.py` draws everything else and needs Pillow.
 
 ## Building
 

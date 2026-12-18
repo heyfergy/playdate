@@ -18,6 +18,7 @@ static LCDBitmap* potholeImg = NULL;
 static LCDBitmap* roadImg = NULL;
 static LCDBitmap* lampImg = NULL;
 static LCDBitmap* cloudImg = NULL;
+static LCDBitmap* boostImg = NULL;
 #define BUILDING_TYPES 3
 static LCDBitmap* buildingImgs[BUILDING_TYPES];
 
@@ -54,6 +55,7 @@ void render_init(Game* g)
 	roadImg = load_image(pd, "images/road");
 	lampImg = load_image(pd, "images/lamp");
 	cloudImg = load_image(pd, "images/cloud");
+	boostImg = load_image(pd, "images/boost");
 	buildingImgs[0] = load_image(pd, "images/building-shop");
 	buildingImgs[1] = load_image(pd, "images/building-flats");
 	buildingImgs[2] = load_image(pd, "images/building-cafe");
@@ -174,7 +176,40 @@ static void draw_ramp_lane(Game* g, const TrackObject* o, int lane)
 	g->pd->graphics->drawBitmap(rampImg, sx, base - (int)RAMP_H + 1, kBitmapUnflipped);
 }
 
+static void draw_boost_pickup(Game* g, const TrackObject* o)
+{
+	if (o->hit)
+		return;
+	int sx = world_to_screen_x(g, o->x);
+	if (sx < -20 || sx > SCREEN_W + 20)
+		return;
+	// Floats above the lane and bobs up and down.
+	int bob = (int)(sinf((float)g->raceFrames * 0.2f + o->x) * 2.0f);
+	int y = (int)lane_base_y((float)o->lane) - 22 + bob;
+	g->pd->graphics->fillEllipse(sx + 3, (int)lane_base_y((float)o->lane) - 3, 10, 4, 0.0f, 360.0f, GRAY50);
+	g->pd->graphics->drawBitmap(boostImg, sx, y, kBitmapUnflipped);
+}
+
 // ---------------------------------------------------------------- scooter
+
+// Table frames (see tools/scooter_art.py): 0-1 upright, 2-3 tucked.
+#define FRAME_TUCKED 2
+#define SPRITE_SIZE 48
+#define SPRITE_AXLE_ROW 41   // row of both axles
+#define SPRITE_GROUND_ROW 47 // row where the tyres touch the road
+#define SPRITE_REAR_AXLE_X 10
+
+static void draw_speed_lines(Game* g, int groundY)
+{
+	PlaydateAPI* pd = g->pd;
+	for (int i = 0; i < 5; i++)
+	{
+		int y = groundY - 8 - i * 7;
+		int len = 14 + (int)((g->raceFrames * 7 + i * 13) % 20);
+		int x = PLAYER_SCREEN_X - 30 - (int)((g->raceFrames * 11 + i * 29) % 40);
+		pd->graphics->drawLine(x - len, y, x, y, 1, kColorBlack);
+	}
+}
 
 static void draw_scooter(Game* g)
 {
@@ -200,20 +235,35 @@ static void draw_scooter(Game* g)
 		pitch += sinf((float)p->wobbleTimer * 1.3f) * 6.0f;
 
 	int frame = (p->speed > 0.1f) ? ((int)(p->x / 8.0f) & 1) : 0;
+	if (p->tucked)
+		frame += FRAME_TUCKED;
 	LCDBitmap* bmp = pd->graphics->getTableBitmap(scooterTable, frame);
 	if (bmp == NULL)
 		return;
 
 	int groundY = (int)(baseY - p->z);
+	if (p->boostTimer > 0)
+		draw_speed_lines(g, groundY);
+
+	const int left = PLAYER_SCREEN_X - SPRITE_SIZE / 2;
 	if (fabsf(pitch) < 1.0f)
 	{
-		// Unrotated: draw pixel-perfect. Sprite is 48x48, wheels touch row 47.
-		pd->graphics->drawBitmap(bmp, PLAYER_SCREEN_X - 24, groundY - 47, kBitmapUnflipped);
+		// Unrotated: draw pixel-perfect.
+		pd->graphics->drawBitmap(bmp, left, groundY - SPRITE_GROUND_ROW, kBitmapUnflipped);
+	}
+	else if (!p->airborne && !p->onRamp && p->crashTimer == 0 && pitch > 0.0f)
+	{
+		// Wheelie: pivot on the back tyre's contact patch. Playdate rotates clockwise.
+		const float cx = SPRITE_REAR_AXLE_X + 1.0f, cy = (float)SPRITE_GROUND_ROW;
+		pd->graphics->drawRotatedBitmap(bmp, left + (int)cx, groundY, -pitch,
+			cx / SPRITE_SIZE, cy / SPRITE_SIZE, 1.0f, 1.0f);
 	}
 	else
 	{
-		// Rotate around the axle line (row 41 of 48). Playdate rotates clockwise.
-		pd->graphics->drawRotatedBitmap(bmp, PLAYER_SCREEN_X, groundY - 6, -pitch, 0.5f, 41.0f / 48.0f, 1.0f, 1.0f);
+		// In the air or crashing: rotate around the middle of the axle line.
+		const int dy = SPRITE_GROUND_ROW - SPRITE_AXLE_ROW;
+		pd->graphics->drawRotatedBitmap(bmp, PLAYER_SCREEN_X, groundY - dy, -pitch,
+			0.5f, (float)SPRITE_AXLE_ROW / SPRITE_SIZE, 1.0f, 1.0f);
 	}
 }
 
@@ -288,9 +338,20 @@ static void draw_hud(Game* g)
 	pd->graphics->fillRect(0, 225, SCREEN_W, SCREEN_H - 225, kColorWhite);
 	draw_text(pd, modeLabels[g->crankMode], 4, 225);
 
+	// Boosts in stock
+	for (int i = 0; i < MAX_BOOSTS; i++)
+	{
+		int bx = 150 + i * 18;
+		if (i < g->boosts)
+			pd->graphics->drawBitmap(boostImg, bx, 224, kBitmapUnflipped);
+		else
+			pd->graphics->drawEllipse(bx + 3, 228, 10, 10, 1, 0.0f, 360.0f, kColorBlack);
+	}
+
 	if (g->crankDocked && g->state != RACE_FINISHED)
 	{
-		const char* hint = (g->crankMode == CRANK_GEARS) ? "Docked: auto gears" : "Docked: hold A";
+		const char* hint = (g->crankMode == CRANK_GEARS) ? "Docked: auto gears"
+			: (g->crankMode == CRANK_THROTTLE) ? "Docked: Right = gas" : "Docked: hold A";
 		int w = pd->graphics->getTextWidth(font, hint, strlen(hint), kASCIIEncoding, 0);
 		draw_text(pd, hint, SCREEN_W - w - 4, 225);
 	}
@@ -360,6 +421,7 @@ void render_game(Game* g)
 			const TrackObject* o = &g->objects[i];
 			if (o->type == OBJ_POTHOLE && o->lane == lane) draw_pothole(g, o);
 			else if (o->type == OBJ_RAMP) draw_ramp_lane(g, o, lane);
+			else if (o->type == OBJ_BOOST && o->lane == lane) draw_boost_pickup(g, o);
 		}
 		if (lane == playerLane)
 			draw_scooter(g);

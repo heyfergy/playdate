@@ -16,6 +16,8 @@
 
 #define PLAYER_SCREEN_X 90
 #define MAX_TRACK_OBJECTS 64
+#define MAX_BOOSTS 3
+#define BOOST_W 16.0f
 
 // Sprite sizes the physics relies on (see tools/make_sprites.py)
 #define RAMP_W 64.0f
@@ -31,7 +33,8 @@ typedef enum {
 
 typedef enum {
 	OBJ_POTHOLE,
-	OBJ_RAMP
+	OBJ_RAMP,
+	OBJ_BOOST     // pickup: adds one boost to the player's stock
 } ObjectType;
 
 typedef struct {
@@ -40,7 +43,7 @@ typedef struct {
 	int lane;     // potholes only; ramps span every lane
 	float len;    // ramp length / pothole width
 	float height; // ramp height
-	bool hit;     // pothole already hit this run
+	bool hit;     // pothole already hit / boost already collected this run
 } TrackObject;
 
 typedef enum {
@@ -60,6 +63,8 @@ typedef struct {
 	bool onRamp;
 	int crashTimer;   // frames left in a crash
 	int wobbleTimer;  // frames left wobbling after a pothole
+	bool tucked;      // rider crouched low: less drag, a little more top speed
+	int boostTimer;   // frames of boost left
 	float throttle;   // 0..1 throttle position (crank throttle mode)
 	float rpm;        // 0..1 engine revs
 	int gear;         // 1..GEAR_COUNT (gears mode)
@@ -79,6 +84,7 @@ typedef struct {
 	int bestFrames; // 0 = no best yet
 	CrankMode crankMode;
 	bool crankDocked;
+	int boosts;     // boosts in stock (0..MAX_BOOSTS)
 	char message[48];
 	int messageTimer;
 } Game;
