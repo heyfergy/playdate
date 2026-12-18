@@ -23,7 +23,7 @@
 #define POTHOLE_W 22.0f
 
 typedef enum {
-	CRANK_THROTTLE = 0, // wind the crank forward to rev the engine
+	CRANK_THROTTLE = 0, // crank is a twist-grip: one turn = 0..100% throttle
 	CRANK_GEARS,        // A is throttle, crank forward/back shifts up/down
 	CRANK_LEAN,         // A is throttle, crank pitches the scooter in the air
 	CRANK_MODE_COUNT
@@ -60,6 +60,7 @@ typedef struct {
 	bool onRamp;
 	int crashTimer;   // frames left in a crash
 	int wobbleTimer;  // frames left wobbling after a pothole
+	float throttle;   // 0..1 throttle position (crank throttle mode)
 	float rpm;        // 0..1 engine revs
 	int gear;         // 1..GEAR_COUNT (gears mode)
 	float shiftAccum; // crank degrees accumulated toward a shift

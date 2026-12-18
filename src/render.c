@@ -262,14 +262,19 @@ static void draw_hud(Game* g)
 	int fill = (int)((meterW - 4) * (p->rpm > 1.0f ? 1.0f : p->rpm));
 	pd->graphics->fillRect(meterX + 2, 8, fill, 6, (p->rpm > 0.9f) ? kColorBlack : GRAY50);
 
-	if (g->crankMode == CRANK_GEARS)
+	if (g->crankMode == CRANK_THROTTLE)
+	{
+		pd->system->formatString(&s, "%d%%", (int)(p->throttle * 100.0f + 0.5f));
+		if (s) { draw_text(pd, s, meterX + meterW + 6, 3); pd->system->realloc(s, 0); s = NULL; }
+	}
+	else if (g->crankMode == CRANK_GEARS)
 	{
 		pd->system->formatString(&s, "G%d", p->gear);
 		if (s) { draw_text(pd, s, meterX + meterW + 6, 3); pd->system->realloc(s, 0); s = NULL; }
 	}
 
 	// Progress bar
-	int barX = 290, barW = 104;
+	int barX = 304, barW = 90;
 	pd->graphics->drawLine(barX, 11, barX + barW, 11, 1, kColorBlack);
 	pd->graphics->fillRect(barX + barW - 2, 6, 3, 10, kColorBlack);
 	float prog = p->x / g->trackLength;
@@ -278,7 +283,7 @@ static void draw_hud(Game* g)
 
 	// Crank mode label
 	static const char* modeLabels[CRANK_MODE_COUNT] = {
-		"Crank: wind to rev", "Crank: shift gears", "Crank: lean in air"
+		"Crank: throttle", "Crank: shift gears", "Crank: lean in air"
 	};
 	pd->graphics->fillRect(0, 225, SCREEN_W, SCREEN_H - 225, kColorWhite);
 	draw_text(pd, modeLabels[g->crankMode], 4, 225);

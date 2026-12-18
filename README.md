@@ -9,7 +9,7 @@ and other riders, hitting ramps, and upgrading your machine.
 - Scooter on a 4-lane scrolling city street with a finish line and timer
 - Throttle, brake, lane changes, ramps with air control, potholes, crashes
 - Three crank experiments, switchable from the Playdate menu (Menu button > crank):
-  - **Throttle**: wind the crank to rev the engine; stop winding and you slow down
+  - **Throttle** (favourite so far): the crank is a twist-grip. One full forward turn takes the throttle from 0 to 100%, turning back closes it, and it stays where you leave it
   - **Gears**: hold A for throttle, crank forward to shift up, back to shift down
   - **Lean**: hold A for throttle, use the crank to pitch the scooter in the air
 - With the crank docked, every mode falls back to button controls

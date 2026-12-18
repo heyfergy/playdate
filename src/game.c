@@ -86,16 +86,17 @@ static float update_engine(Game* g, const Input* in)
 		{
 			if (in->crankDocked)
 			{
-				p->rpm += aHeld ? 0.08f : -0.06f;
+				p->throttle = aHeld ? 1.0f : 0.0f;
 			}
 			else
 			{
-				// Winding the crank builds revs; they fall off when you stop.
-				float wind = clampf(fabsf(in->crankChange), 0.0f, 30.0f);
-				p->rpm = p->rpm * 0.965f + wind * 0.0045f;
+				// Twist-grip: one full forward turn opens the throttle from 0 to 100%,
+				// turning back closes it. It stays where you leave it.
+				p->throttle = clampf(p->throttle + in->crankChange / 360.0f, 0.0f, 1.0f);
 			}
-			p->rpm = clampf(p->rpm, 0.0f, 1.0f);
-			return p->rpm;
+			// Engine revs follow the throttle with a little lag.
+			p->rpm += (p->throttle - p->rpm) * 0.15f;
+			return p->throttle;
 		}
 
 		case CRANK_GEARS:
