@@ -6,6 +6,7 @@ Pure Python (no Pillow needed). Writes Source/images/rivals-table-48-48.png:
           headlight in the headset) with a mod in a parka and target roundel
     2, 3  1950s Vespa (small round cowl, solo sprung saddle, headlight low on
           the front fender) with a rider in a white jacket and black helmet
+    4, 5  two-tone Lambretta (dithered panels, black legshield), black helmet
 Frames alternate wheel hubs. Same 48x48 layout as the player sprite: wheels
 touch row 47, axles on row 41 at x=10 (rear) and x=37 (front).
 
@@ -187,9 +188,37 @@ def rider_jacket(frame):
     return r
 
 
+def lambretta_two_tone(frame):
+    """Same Lambretta, but with dithered (two-tone) side panels and a black legshield."""
+    c = lambretta(frame)
+    for y in range(30, 39):
+        for x in range(2, 30):
+            if c.g[y][x] == "o":
+                c.g[y][x] = ":"
+    for y in range(19, 39):
+        for x in range(31, 37):
+            if c.g[y][x] == "o":
+                c.g[y][x] = "#"
+    return c
+
+
+def rider_parka_dark(frame):
+    """Parka rider with a black helmet, for the two-tone Lambretta."""
+    r = rider_parka(frame)
+    for y in range(0, 11):
+        for x in range(16, 28):
+            if r.g[y][x] == "o":
+                r.g[y][x] = "#"
+    r.rect(23, 7, 26, 9, "o")  # face
+    r.px(26, 7, "#")
+    r.line(19, 2, 21, 1, "o")   # helmet shine
+    return r
+
+
 def frames():
     out = []
-    for bike, rider in ((lambretta, rider_parka), (fifties, rider_jacket)):
+    for bike, rider in ((lambretta, rider_parka), (fifties, rider_jacket),
+                        (lambretta_two_tone, rider_parka_dark)):
         for wf in (0, 1):
             c = bike(wf)
             c.layer(rider(wf))

@@ -42,7 +42,7 @@ typedef struct {
 static const RivalSpec specs[RIVAL_COUNT] = {
 	{ "Ace",   0, 8.80f, 0.20f, 14, 0 },
 	{ "Dot",   2, 8.60f, 0.24f, 6,  1 },
-	{ "Spike", 0, 8.40f, 0.22f, 9,  3 },
+	{ "Spike", 4, 8.40f, 0.22f, 9,  3 },
 };
 
 void rivals_reset(Game* g)
@@ -107,13 +107,27 @@ static void rival_crash(Rival* r)
 	r->vz = 4.0f;
 }
 
+// Another rider (rival or player) in this lane between x0 and x1?
+static bool rider_in_lane(const Game* g, const Rival* self, int lane, float x0, float x1)
+{
+	for (int i = 0; i < RIVAL_COUNT; i++)
+	{
+		const Rival* o = &g->rivals[i];
+		if (o != self && fabsf(o->lane - (float)lane) < 0.7f && o->x > x0 && o->x < x1)
+			return true;
+	}
+	const Player* p = &g->player;
+	return fabsf(p->lane - (float)lane) < 0.7f && p->x > x0 && p->x < x1;
+}
+
 static void rival_think(Game* g, Rival* r)
 {
 	int lane = r->targetLane;
 	float look = 50.0f + r->speed * 20.0f;
 	float x0 = r->x - 20.0f, x1 = r->x + look;
 
-	if (lane_blocked(g, lane, x0, x1))
+	bool riderAhead = rider_in_lane(g, r, lane, r->x + 1.0f, r->x + 70.0f);
+	if (lane_blocked(g, lane, x0, x1) || riderAhead)
 	{
 		int dir = (rng_next() & 1) ? 1 : -1;
 		for (int k = 0; k < 2; k++, dir = -dir)
@@ -122,7 +136,8 @@ static void rival_think(Game* g, Rival* r)
 			if (l < 0 || l >= LANE_COUNT)
 				continue;
 			// Don't swerve into a hazard or into the side of a ramp.
-			if (!lane_blocked(g, l, x0, x1) && !lane_has_ramp_start(g, l, r->x - 70.0f, r->x + 40.0f))
+			if (!lane_blocked(g, l, x0, x1) && !lane_has_ramp_start(g, l, r->x - 70.0f, r->x + 40.0f)
+				&& !rider_in_lane(g, r, l, r->x - 34.0f, r->x + 40.0f))
 			{
 				r->targetLane = l;
 				return;
@@ -270,10 +285,33 @@ static void rival_update(Game* g, Rival* r)
 		r->finishFrame = g->raceFrames;
 }
 
+// Rivals in the same lane keep a scooter's length apart, like the player does.
+static void rivals_separate(Game* g)
+{
+	for (int i = 0; i < RIVAL_COUNT; i++)
+		for (int j = 0; j < RIVAL_COUNT; j++)
+		{
+			Rival* a = &g->rivals[i];
+			Rival* b = &g->rivals[j];
+			if (i == j || a->crashTimer > 0 || b->crashTimer > 0 || a->z > 10.0f || b->z > 10.0f)
+				continue;
+			if (fabsf(a->lane - b->lane) > 0.6f)
+				continue;
+			float dx = b->x - a->x;
+			if (dx >= 0.0f && dx < 32.0f) // a is just behind b
+			{
+				a->x = b->x - 32.0f;
+				if (a->speed > b->speed) a->speed = b->speed * 0.97f;
+				a->thinkTimer = 0; // look for a way round next frame
+			}
+		}
+}
+
 void rivals_update(Game* g)
 {
 	for (int i = 0; i < RIVAL_COUNT; i++)
 		rival_update(g, &g->rivals[i]);
+	rivals_separate(g);
 }
 
 // ---------------------------------------------------------------- cars
